@@ -50,6 +50,9 @@ class AudioService {
   private rotationGain: any = null;
   private soundPreset: SoundPreset = "off";
   private boost = 1;
+  private baseVolume = 1;
+  private trackGain = 1;
+  private offlineOnly = false;
 
   // Progressive worker streams are chunked without a Content-Length, which
   // makes the browser report seekable=[0,0] and restarts playback on any
@@ -338,6 +341,10 @@ class AudioService {
     return this.boost;
   }
 
+  public setOfflineOnly(enabled: boolean): void {
+    this.offlineOnly = enabled;
+  }
+
   /**
    * Determine playback source: prioritizes local downloaded file, falls back to stream URL
    */
@@ -379,6 +386,10 @@ class AudioService {
       }
     }
 
+    if (this.offlineOnly) {
+      throw new Error("الأغنية غير محفوظة على الجهاز. أوقف وضع أوفلاين فقط أو حمّلها أولاً.");
+    }
+
     // 3. Fallback to online streaming URL with instant direct 320kbps resolution
     const streamUrl = await MusicApi.resolveAudioStreamUrl(song);
     console.log(`[AudioService] Streaming online: ${song.title} -> ${streamUrl}`);
@@ -403,6 +414,7 @@ class AudioService {
       });
 
       const { uri } = await this.resolveAudioUri(song);
+      this.setPlaybackGain(song.playbackGain ?? 1);
 
       // Web platform: Use HTML5 Audio directly for 100% browser compatibility
       if (Platform.OS === "web" && typeof window !== "undefined") {
@@ -880,8 +892,6 @@ class AudioService {
     if (this.sound) {
       const trySeek = async (toleranceMillis: number) => {
         try {
-          // A small tolerance keeps seeks reliable on progressive HTTP streams;
-          // zero tolerance can stall or silently miss on unbuffered ranges.
           await this.sound!.seekTo(targetSec, toleranceMillis, toleranceMillis);
         } catch (err) {
           console.warn("[AudioService] seekTo error:", err);
@@ -890,7 +900,12 @@ class AudioService {
         return this.isFiniteSec(pos) ? pos : targetSec;
       };
 
-      let landed = await trySeek(120);
+      const isLocalSong = Boolean(
+        this.currentSong?.localFilePath &&
+        (this.currentSong.localFilePath.startsWith("file://") ||
+          this.currentSong.localFilePath.includes("/"))
+      );
+      let landed = await trySeek(isLocalSong ? 0 : 120);
       if (Math.abs(landed - targetSec) > 2.5 && !this.seekingRecovery) {
         // Transient network stalls are the usual cause; one retry with a wider
         // tolerance usually lands before we pay for a player rebuild.
@@ -1014,8 +1029,23 @@ class AudioService {
     }
   }
 
+  public setPlaybackGain(gain: number): void {
+    this.trackGain = Math.max(0.5, Math.min(1.5, gain));
+    void this.applyEffectiveVolume();
+  }
+
+  private applyEffectiveVolume(): void {
+    const clamped = Math.max(0, Math.min(1, this.baseVolume * this.trackGain));
+    if (Platform.OS === "web" && this.webAudio) {
+      this.webAudio.volume = clamped;
+    } else if (this.sound) {
+      try { this.sound.volume = clamped; } catch {}
+    }
+  }
+
   public async setVolume(volume: number): Promise<void> {
-    const clamped = Math.max(0, Math.min(1, volume));
+    this.baseVolume = Math.max(0, Math.min(1, volume));
+    const clamped = Math.max(0, Math.min(1, this.baseVolume * this.trackGain));
     if (Platform.OS === "web" && this.webAudio) {
       this.webAudio.volume = clamped;
       return;

@@ -19,6 +19,16 @@
         "LSSupportsOpeningDocumentsInPlace": true,
         "CFBundleDocumentTypes": [
           {
+            "CFBundleTypeName": "MP3 Audio",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.mp3",
+              "public.mpeg-4-audio",
+              "public.audio"
+            ]
+          },
+          {
             "CFBundleTypeName": "Aura Music Backup Package",
             "CFBundleTypeRole": "Editor",
             "LSHandlerRank": "Owner",

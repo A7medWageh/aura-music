@@ -121,6 +121,7 @@ async function initDatabaseSchema(db: SQLite.SQLiteDatabase): Promise<void> {
       local_artwork_path TEXT,
       file_size INTEGER DEFAULT 0,
       downloaded_at INTEGER,
+      playback_gain REAL DEFAULT 1,
       play_count INTEGER DEFAULT 0,
       last_played_at INTEGER
     );
@@ -178,6 +179,9 @@ async function initDatabaseSchema(db: SQLite.SQLiteDatabase): Promise<void> {
   try {
     await db.execAsync(`ALTER TABLE songs ADD COLUMN is_hidden INTEGER DEFAULT 0;`);
   } catch {}
+  try {
+    await db.execAsync(`ALTER TABLE songs ADD COLUMN playback_gain REAL DEFAULT 1;`);
+  } catch {}
 }
 
 // -------------------------------------------------------------
@@ -206,6 +210,7 @@ export async function upsertSong(song: Song): Promise<void> {
       localArtworkPath: song.localArtworkPath ?? existing.localArtworkPath,
       fileSize: song.fileSize && song.fileSize > 0 ? song.fileSize : existing.fileSize || 0,
       downloadedAt: song.downloadedAt ?? existing.downloadedAt,
+      playbackGain: song.playbackGain ?? existing.playbackGain ?? 1,
       playCount: song.playCount !== undefined ? song.playCount : existing.playCount || 0,
       lastPlayedAt: song.lastPlayedAt ?? existing.lastPlayedAt,
     };
@@ -218,9 +223,9 @@ export async function upsertSong(song: Song): Promise<void> {
     `INSERT INTO songs (
       id, title, artist, youtube_video_id, thumbnail_url,
       duration, album_name, folder_name, is_hidden, stream_url, is_downloaded,
-      local_file_path, local_artwork_path, file_size, downloaded_at,
+      local_file_path, local_artwork_path, file_size, downloaded_at, playback_gain,
       play_count, last_played_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       title = excluded.title,
       artist = excluded.artist,
@@ -234,7 +239,8 @@ export async function upsertSong(song: Song): Promise<void> {
       local_file_path = COALESCE(excluded.local_file_path, songs.local_file_path),
       local_artwork_path = COALESCE(excluded.local_artwork_path, songs.local_artwork_path),
       file_size = CASE WHEN excluded.file_size > 0 THEN excluded.file_size ELSE songs.file_size END,
-      downloaded_at = COALESCE(excluded.downloaded_at, songs.downloaded_at);`,
+      downloaded_at = COALESCE(excluded.downloaded_at, songs.downloaded_at),
+      playback_gain = COALESCE(excluded.playback_gain, songs.playback_gain);`,
     song.id,
     song.title,
     song.artist,
@@ -250,6 +256,7 @@ export async function upsertSong(song: Song): Promise<void> {
     song.localArtworkPath || null,
     song.fileSize || 0,
     song.downloadedAt || null,
+    song.playbackGain ?? 1,
     song.playCount || 0,
     song.lastPlayedAt || null
   );
@@ -347,11 +354,17 @@ export async function updateSongMetadata(
   songId: string,
   newTitle: string,
   newArtist?: string,
-  newFolder?: string
+  newFolder?: string,
+  newAlbum?: string,
+  newPlaybackGain?: number
 ): Promise<void> {
   const cleanTitle = newTitle.trim();
   const cleanArtist = newArtist?.trim();
   const cleanFolder = newFolder !== undefined ? newFolder.trim() : undefined;
+  const cleanAlbum = newAlbum !== undefined ? newAlbum.trim() : undefined;
+  const cleanGain = newPlaybackGain !== undefined
+    ? Math.max(0.5, Math.min(1.5, newPlaybackGain))
+    : undefined;
 
   if (Platform.OS === "web") {
     const songs = getWebStorage<Record<string, Song>>(WEB_STORAGE_KEYS.SONGS, {});
@@ -359,6 +372,8 @@ export async function updateSongMetadata(
       if (cleanTitle) songs[songId].title = cleanTitle;
       if (cleanArtist) songs[songId].artist = cleanArtist;
       if (cleanFolder !== undefined) songs[songId].folderName = cleanFolder || undefined;
+      if (cleanAlbum !== undefined) songs[songId].albumName = cleanAlbum || undefined;
+      if (cleanGain !== undefined) songs[songId].playbackGain = cleanGain;
       setWebStorage(WEB_STORAGE_KEYS.SONGS, songs);
     }
     return;
@@ -369,12 +384,18 @@ export async function updateSongMetadata(
     `UPDATE songs SET
       title = COALESCE(NULLIF(?, ''), title),
       artist = COALESCE(NULLIF(?, ''), artist),
-      folder_name = CASE WHEN ? IS NOT NULL THEN NULLIF(?, '') ELSE folder_name END
+      folder_name = CASE WHEN ? IS NOT NULL THEN NULLIF(?, '') ELSE folder_name END,
+      album_name = CASE WHEN ? IS NOT NULL THEN NULLIF(?, '') ELSE album_name END,
+      playback_gain = CASE WHEN ? IS NOT NULL THEN ? ELSE playback_gain END
     WHERE id = ?`,
     cleanTitle || null,
     cleanArtist || null,
     cleanFolder !== undefined ? cleanFolder : null,
     cleanFolder || null,
+    cleanAlbum !== undefined ? cleanAlbum : null,
+    cleanAlbum || null,
+    cleanGain !== undefined ? cleanGain : null,
+    cleanGain !== undefined ? cleanGain : null,
     songId
   );
 }
@@ -911,6 +932,7 @@ function mapRowToSong(row: any): Song {
     downloadedAt: row.downloaded_at || undefined,
     playCount: row.play_count || 0,
     lastPlayedAt: row.last_played_at || undefined,
+    playbackGain: row.playback_gain ? Number(row.playback_gain) : 1,
   };
 }
 

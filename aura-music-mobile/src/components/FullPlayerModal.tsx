@@ -8,6 +8,8 @@ import {
   Platform,
   useWindowDimensions,
   Animated,
+  ActionSheetIOS,
+  Alert,
 } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -255,16 +257,51 @@ export const FullPlayerModal: React.FC = () => {
   const downloadScaleAnim = useRef(new Animated.Value(1)).current;
 
   const handleDownloadWithFeedback = () => {
-    if (!song || isDownloaded) return;
-    Animated.sequence([
-      Animated.timing(downloadScaleAnim, { toValue: 1.35, duration: 120, useNativeDriver: true }),
-      Animated.timing(downloadScaleAnim, { toValue: 1, duration: 150, useNativeDriver: true }),
-    ]).start();
+    if (!song) return;
 
-    setDownloadToast(`جارٍ حفظ «${song.title}» للأوفلاين 🚀`);
-    setTimeout(() => setDownloadToast(null), 3500);
+    const runAction = (action: "offline" | "stream" | "download") => {
+      if (action === "download") {
+        if (isDownloaded) {
+          setDownloadToast("الأغنية محفوظة بالفعل بالأوفلاين");
+          setTimeout(() => setDownloadToast(null), 3000);
+          return;
+        }
+        Animated.sequence([
+          Animated.timing(downloadScaleAnim, { toValue: 1.35, duration: 120, useNativeDriver: true }),
+          Animated.timing(downloadScaleAnim, { toValue: 1, duration: 150, useNativeDriver: true }),
+        ]).start();
+        setDownloadToast(`جارٍ حفظ «${song.title}» للأوفلاين 🚀`);
+        setTimeout(() => setDownloadToast(null), 3500);
+        downloadSong(song);
+        return;
+      }
 
-    downloadSong(song);
+      playSong(song);
+    };
+
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title: song.title,
+          message: "اختر طريقة التشغيل أو التحميل",
+          options: ["تشغيل أوفلاين", "تشغيل من مصدر آخر", "تحميل", "إلغاء"],
+          cancelButtonIndex: 3,
+        },
+        (index) => {
+          if (index === 0) runAction("offline");
+          if (index === 1) runAction("stream");
+          if (index === 2) runAction("download");
+        }
+      );
+      return;
+    }
+
+    Alert.alert("خيارات الأغنية", "اختر طريقة التشغيل أو التحميل", [
+      { text: "تشغيل أوفلاين", onPress: () => runAction("offline") },
+      { text: "تشغيل من مصدر آخر", onPress: () => runAction("stream") },
+      { text: "تحميل", onPress: () => runAction("download") },
+      { text: "إلغاء", style: "cancel" },
+    ]);
   };
 
   if (!song || !visible) return null;
@@ -668,7 +705,7 @@ export const FullPlayerModal: React.FC = () => {
                         ? "محفوظة"
                         : progressInfo?.status === "downloading"
                         ? `${Math.round((progressInfo.progress || 0) * 100)}%`
-                        : "تنزيل"}
+                        : "تحميل"}
                     </AuraText>
                   </Animated.View>
                 </AuraTouch>

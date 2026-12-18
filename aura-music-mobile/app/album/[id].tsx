@@ -186,7 +186,7 @@ export default function AlbumDetailScreen() {
                 {songs.length} أغنية
               </AuraText>
               {!!albumYear && <AuraBadge label={albumYear} tone="quiet" />}
-              {pending > 0 && <AuraBadge label={`${pending} قيد التنزيل`} tone="gold" />}
+              {pending > 0 && <AuraBadge label={`${pending} قيد التحميل`} tone="gold" />}
             </View>
           </View>
         </View>

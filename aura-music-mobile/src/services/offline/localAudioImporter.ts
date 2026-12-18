@@ -8,6 +8,7 @@
  */
 
 import { File } from "expo-file-system";
+import { createAudioPlayer } from "expo-audio";
 import { Song } from "@/types/music";
 import { getDownloadedSongs, upsertSong, markSongDownloaded } from "@/database/db";
 import { FileManager } from "@/services/storage/fileManager";
@@ -106,7 +107,35 @@ async function resolveImportedArtwork(
   }
 }
 
-export async function pickAndImportLocalTelegramAudio(): Promise<{
+async function readImportedAudioDuration(filePath: string): Promise<number> {
+  try {
+    const player = createAudioPlayer({ uri: filePath }, { updateInterval: 1000 });
+    return await new Promise<number>((resolve) => {
+      let settled = false;
+      let timeout: ReturnType<typeof setTimeout>;
+      let subscription: { remove: () => void } | undefined;
+
+      const finish = (duration: number) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        subscription?.remove();
+        player.remove();
+        resolve(Number.isFinite(duration) && duration > 0 ? Math.round(duration) : 240);
+      };
+
+      subscription = player.addListener("playbackStatusUpdate", (status) => {
+        if (status.isLoaded && status.duration > 0) finish(status.duration);
+      });
+      timeout = setTimeout(() => finish(player.duration), 5000);
+      if (player.isLoaded && player.duration > 0) finish(player.duration);
+    });
+  } catch {
+    return 240;
+  }
+}
+
+export async function pickAndImportLocalAudio(): Promise<{
   success: boolean;
   song?: Song;
   matchedFolder?: string;
@@ -132,7 +161,7 @@ export async function pickAndImportLocalTelegramAudio(): Promise<{
     }
 
     const pickedFile = pickResult.result as File;
-    const rawFileName = pickedFile.name || "telegram_audio.mp3";
+    const rawFileName = pickedFile.name || "imported_audio.mp3";
     const { title, artist } = parseAudioFileName(rawFileName);
 
     // 2. Query existing library artists to find an existing folder to merge into
@@ -177,6 +206,7 @@ export async function pickAndImportLocalTelegramAudio(): Promise<{
     await pickedFile.copy(destFile);
 
     const fileSize = destFile.size || pickedFile.size || 0;
+    const duration = await readImportedAudioDuration(destinationPath);
 
     // 4. Best-effort artwork so downloaded files never stay blank
     const artwork = await resolveImportedArtwork(songId, title, targetFolder);
@@ -188,7 +218,7 @@ export async function pickAndImportLocalTelegramAudio(): Promise<{
       artist: targetFolder,
       youtubeVideoId: songId,
       folderName: targetFolder, // Merges directly into artist's existing folder!
-      duration: 240,
+      duration,
       isDownloaded: true,
       localFilePath: destinationPath,
       fileSize,
@@ -219,3 +249,6 @@ export async function pickAndImportLocalTelegramAudio(): Promise<{
     };
   }
 }
+
+// Backward-compatible export for existing screens and plugins.
+export const pickAndImportLocalTelegramAudio = pickAndImportLocalAudio;

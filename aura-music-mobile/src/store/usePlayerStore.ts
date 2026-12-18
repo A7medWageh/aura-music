@@ -12,6 +12,7 @@ import { type AuraAudioProfile } from "@/services/audio/auraSoundEngineTypes";
 
 const SOUND_PRESET_KEY = "aura-sound-preset";
 const SOUND_BOOST_KEY = "aura-sound-boost";
+const OFFLINE_ONLY_KEY = "aura-offline-only";
 
 interface PlayerState {
   currentSong: Song | null;
@@ -35,6 +36,7 @@ interface PlayerState {
   spatialWidth: number;
   isAiMix: boolean;
   isHighQuality: boolean;
+  offlineOnly: boolean;
   sleepTimerMinutes: number | null;
   sleepTimerEndsAt: number | null;
   bgMode: "calm" | "balanced" | "epic";
@@ -73,6 +75,7 @@ interface PlayerState {
   test8dSound: (onStep?: (msg: string) => void) => void;
   setIsAiMix: (active: boolean) => void;
   setHighQuality: (active: boolean) => void;
+  setOfflineOnly: (active: boolean) => void;
   setSleepTimer: (minutes: number | null) => void;
   setBgMode: (mode: "calm" | "balanced" | "epic") => void;
 }
@@ -112,6 +115,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   spatialWidth: 1.0,
   isAiMix: false,
   isHighQuality: true,
+  offlineOnly: false,
   sleepTimerMinutes: null,
   sleepTimerEndsAt: null,
   bgMode: "balanced",
@@ -122,6 +126,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   initPlayer: async () => {
     // 1. Initialize native audio session
     await audioService.initAudioSession();
+    const savedOfflineOnly = await AsyncStorage.getItem(OFFLINE_ONLY_KEY).catch(() => null);
+    const offlineOnly = savedOfflineOnly === "true";
+    audioService.setOfflineOnly(offlineOnly);
+    set({ offlineOnly });
 
     // 2. Subscribe to audio service status updates
     if (!isServiceSubscribed) {
@@ -272,6 +280,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       duration: song.duration || 0,
     });
 
+    audioService.setPlaybackGain(song.playbackGain ?? 1);
     const success = await audioService.playSong(song);
     if (success) {
       savePlaybackSession(
@@ -508,6 +517,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   setHighQuality: (active: boolean) => {
     set({ isHighQuality: active });
+  },
+
+  setOfflineOnly: (active: boolean) => {
+    set({ offlineOnly: active });
+    audioService.setOfflineOnly(active);
+    AsyncStorage.setItem(OFFLINE_ONLY_KEY, String(active)).catch(() => {});
   },
 
   setBgMode: (mode: "calm" | "balanced" | "epic") => {

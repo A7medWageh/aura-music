@@ -53,10 +53,10 @@ const STATUS_META: Record<
   { label: string; tone: "gold" | "live" | "quiet" | "danger" }
 > = {
   pending: { label: "في الطابور", tone: "quiet" },
-  downloading: { label: "جارٍ التنزيل", tone: "gold" },
+  downloading: { label: "جارٍ التحميل", tone: "gold" },
   completed: { label: "محفوظ بالأوفلاين", tone: "live" },
   paused: { label: "موقوف مؤقتاً", tone: "quiet" },
-  failed: { label: "تعذّر التنزيل", tone: "danger" },
+  failed: { label: "تعذّر التحميل", tone: "danger" },
 };
 
 function formatBytes(bytes: number): string {

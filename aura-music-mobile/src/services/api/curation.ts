@@ -263,11 +263,10 @@ function calculateRelevance(
   const isVideoClip =
     rawTitle.includes("كليب") ||
     rawTitle.includes("فيديو كليب") ||
-    rawTitle.includes("كليب رسمي") ||
     rawTitle.includes("official music video") ||
     rawTitle.includes("official video") ||
     rawTitle.includes("official clip");
-  if (isVideoClip && isRelevant) score += 600;
+  if (isVideoClip && isRelevant) score += 900;
 
   const isOfficial =
     rawTitle.includes("official") ||
@@ -321,6 +320,34 @@ function calculateRelevance(
   return score;
 }
 
+function isOfficialOriginalVideo(song: Song, query: string): boolean {
+  const title = normalizeName(stripSongNoise(song.title));
+  const artist = normalizeName(song.artist.replace(/\s*-\s*topic\s*$/i, ""));
+  const rawTitle = song.title.toLowerCase();
+  const hasOfficialVideoCue =
+    /official\s*(music\s*)?(video|clip)|\bvevo\b/i.test(rawTitle) ||
+    /(كليب\s*رسمي|الفيديو\s*الرسمي|الكليب\s*الرسمي)/i.test(song.title);
+  if (!hasOfficialVideoCue || !title) return false;
+
+  const queryTokens = normalizeName(stripSongNoise(query)).split(" ").filter((word) => word.length > 1);
+  if (queryTokens.length === 0) return false;
+
+  const artistTokens = artist.split(" ").filter((word) => word.length > 1);
+  const mentionedArtistTokens = artistTokens.filter((word) => queryTokens.includes(word));
+  const titleTokens = title.split(" ");
+  const titleQueryTokens = queryTokens.filter((word) => !artistTokens.includes(word));
+  const matchedTitleTokens = titleQueryTokens.filter((word) =>
+    titleTokens.some((token) => token === word || token.startsWith(word) || word.startsWith(token))
+  );
+
+  const titleMatch =
+    matchedTitleTokens.length >= Math.max(1, Math.ceil(titleQueryTokens.length * 0.6));
+  const artistMatch =
+    mentionedArtistTokens.length === 0 ||
+    mentionedArtistTokens.length >= Math.min(2, artistTokens.length);
+  return titleMatch && artistMatch;
+}
+
 /**
  * Ranks and orders search results so that the original, official studio release
  * appears as result #1, demoting covers, remixes, and fan uploads.
@@ -355,13 +382,14 @@ export function rankSearchSongs(songs: Song[], rawQuery: string): Song[] {
     const aNormArtist = normalizeArabic(s.artist);
     const aLatinTitle = latinizeArtist(s.title).toLowerCase();
     const score = calculateRelevance(s, aNormTitle, aNormArtist, aLatinTitle, cleanQ, normQuery, latinQ, words, detectedArtist, detectedTitle);
-    return { song: s, score };
+    const isOfficialOriginal = isOfficialOriginalVideo(s, rawQuery);
+    return { song: { ...s, isOfficialOriginal }, score, isOfficialOriginal };
   });
 
   // Strict prune: drop any result with a negative or zero score (junk or completely unrelated).
   // Never fall back to the unfiltered list — that is how unrelated clips leak in.
   return scored
     .filter((item) => item.score > 0)
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => Number(b.isOfficialOriginal) - Number(a.isOfficialOriginal) || b.score - a.score)
     .map((item) => item.song);
 }

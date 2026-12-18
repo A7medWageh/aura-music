@@ -20,7 +20,9 @@ export interface Song {
   downloadedAt?: number;
   playCount?: number;
   lastPlayedAt?: number;
+  playbackGain?: number;
   viewCount?: number;
+  isOfficialOriginal?: boolean;
 }
 
 export interface Album {

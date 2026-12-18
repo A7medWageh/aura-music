@@ -202,7 +202,7 @@ export function TelegramImportModal({ visible, onClose }: TelegramImportModalPro
                   <View style={styles.telegramIconBadge}>
                     <Send size={18} color="#2AABEE" style={{ transform: [{ rotate: "-20deg" }] }} />
                   </View>
-                  <AuraText style={styles.headerTitle}>استيراد من تيليجرام</AuraText>
+                  <AuraText style={styles.headerTitle}>استيراد أغنية MP3</AuraText>
                 </View>
                 <AuraTouch onPress={handleClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
                   <X size={20} color={Color.text_muted} />
@@ -211,7 +211,7 @@ export function TelegramImportModal({ visible, onClose }: TelegramImportModalPro
 
               {/* Instructions */}
               <AuraText style={styles.description}>
-                حملت الأغنية على تيليجرام؟ اختر ملف الأغنية مباشرة من جهازك بدون إنترنت، أو الصق رابط الرسالة ليتم حفظها مباشرة داخل مجلد الفنان الأصلي.
+                اختر أغنية MP3 مباشرة من Files أو شاركها إلى Aura، أو الصق رابط تيليجرام لتحميلها وحفظها داخل مجلد الفنان الأصلي.
               </AuraText>
 
               {/* Option A: Direct Offline File Import (0 MB internet) */}
@@ -228,10 +228,10 @@ export function TelegramImportModal({ visible, onClose }: TelegramImportModalPro
                       <FolderOpen size={20} color={Color.gold500} />
                       <View style={{ flex: 1, paddingHorizontal: Space.s2 }}>
                         <AuraText style={styles.offlineFileBtnTitle}>
-                          اختيار ملف صوتي محمل من تيليجرام
+                          اختيار ملف MP3 من الملفات
                         </AuraText>
                         <AuraText style={styles.offlineFileBtnSubtitle}>
-                          بدون إنترنت نهائيًا (0 ميجابايت) • إضافة لمجلد الفنان تلقائيًا
+                          بدون إنترنت نهائيًا • ترتيب الأغنية داخل مجلد الفنان تلقائيًا
                         </AuraText>
                       </View>
                       <Zap size={16} color={Color.gold500} />

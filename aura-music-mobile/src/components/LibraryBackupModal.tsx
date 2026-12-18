@@ -62,7 +62,7 @@ export const LibraryBackupModal: React.FC<LibraryBackupModalProps> = ({
       });
       setStatusMessage(
         Platform.OS === "web"
-          ? `تم تجهيز وتنزيل ملف الأغاني (${fileName}) بنجاح!`
+          ? `تم تجهيز وتحميل ملف الأغاني (${fileName}) بنجاح!`
           : `تم تجهيز ملف النسخة الاحتياطية — احفظه من قائمة المشاركة أو أرسله لجهازك الآخر.`
       );
     } catch (err: any) {

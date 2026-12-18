@@ -29,6 +29,9 @@ import {
   ImagePlus,
   ListChecks,
   Check,
+  Clock,
+  Copy,
+  WifiOff,
 } from "lucide-react-native";
 
 import { getSafeTopInset } from "@/utils/safeArea";
@@ -82,7 +85,7 @@ const absFill = StyleSheet.absoluteFill as any;
 
 type AlbumFolder = { name: string; songs: Song[]; cover: string };
 type ArtistFolder = { name: string; albums: AlbumFolder[]; singles: Song[]; cover: string };
-type ViewFilter = "all" | "artists" | "albums" | "folders" | "downloads";
+type ViewFilter = "all" | "artists" | "albums" | "folders" | "downloads" | "recent" | "duplicates";
 
 export default function LibraryScreen() {
   const router = useRouter();
@@ -105,6 +108,8 @@ export default function LibraryScreen() {
   const updateSongArtwork = useLibraryStore((s) => s.updateSongArtwork);
 
   const playSong = usePlayerStore((s) => s.playSong);
+  const offlineOnly = usePlayerStore((s) => s.offlineOnly);
+  const setOfflineOnly = usePlayerStore((s) => s.setOfflineOnly);
 
   const insets = useSafeAreaInsets();
   const topInset = getSafeTopInset(insets.top);
@@ -145,6 +150,8 @@ export default function LibraryScreen() {
   const [editTitle, setEditTitle] = useState("");
   const [editArtist, setEditArtist] = useState("");
   const [editFolder, setEditFolder] = useState("");
+  const [editAlbum, setEditAlbum] = useState("");
+  const [editPlaybackGain, setEditPlaybackGain] = useState(1);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   const [artistArtworkOverrides, setArtistArtworkOverrides] = useState<Record<string, string>>({});
@@ -163,6 +170,8 @@ export default function LibraryScreen() {
     setEditTitle(song.title);
     setEditArtist(song.artist || "");
     setEditFolder(song.folderName || song.artist || "");
+    setEditAlbum(song.albumName || "");
+    setEditPlaybackGain(song.playbackGain ?? 1);
   };
 
   const handleSaveEdit = async () => {
@@ -173,7 +182,9 @@ export default function LibraryScreen() {
         editingSong.id,
         editTitle.trim(),
         editArtist.trim() || undefined,
-        editFolder.trim() || undefined
+        editFolder.trim() || undefined,
+        editAlbum.trim() || undefined,
+        editPlaybackGain
       );
       showToast("تم تعديل بيانات الأغنية بنجاح ✨");
       setEditingSong(null);
@@ -292,6 +303,30 @@ export default function LibraryScreen() {
     () => downloadedSongs.filter((s) => (vaultUnlocked ? true : !s.isHidden)),
     [downloadedSongs, vaultUnlocked],
   );
+
+  const recentOfflineSongs = useMemo(
+    () => [...visibleSongs]
+      .filter((song) => Boolean(song.downloadedAt))
+      .sort((a, b) => (b.downloadedAt || 0) - (a.downloadedAt || 0))
+      .slice(0, 100),
+    [visibleSongs],
+  );
+
+  const duplicateOfflineSongs = useMemo(() => {
+    const groups = new Map<string, Song[]>();
+    for (const song of visibleSongs) {
+      const titleKey = normalizeArabicName(song.title);
+      const artistKey = normalizeArabicName(song.artist);
+      if (!titleKey || !artistKey) continue;
+      const key = `${titleKey}|${artistKey}`;
+      const group = groups.get(key) || [];
+      group.push(song);
+      groups.set(key, group);
+    }
+    return Array.from(groups.values())
+      .filter((group) => group.length > 1)
+      .flat();
+  }, [visibleSongs]);
 
   const stats = useMemo(() => {
     const count = visibleSongs.length;
@@ -545,7 +580,7 @@ export default function LibraryScreen() {
             <View style={styles.livePill}>
               <AuraPlayPulse playing={activeDownloads.length > 0} size={9} />
               <AuraText role="tiny" color={Color.text_secondary}>
-                {activeDownloads.length > 0 ? `${activeDownloads.length} تنزيل` : "دون اتصال"}
+                {activeDownloads.length > 0 ? `${activeDownloads.length} تحميل` : "دون اتصال"}
               </AuraText>
             </View>
           </View>
@@ -592,10 +627,30 @@ export default function LibraryScreen() {
                 icon={<Radio size={13} color={Color.gold500} />}
               />
               <AuraChip
-                label="استيراد من تيليجرام 📥"
+                label="استيراد MP3 من الملفات"
                 onPress={() => setShowTelegramModal(true)}
                 size="sm"
                 icon={<Send size={13} color="#2AABEE" style={{ transform: [{ rotate: "-20deg" }] }} />}
+              />
+              <AuraChip
+                label={`أضيفت مؤخرًا (${recentOfflineSongs.length})`}
+                onPress={() => setViewFilter("recent")}
+                size="sm"
+                active={viewFilter === "recent"}
+                icon={<Clock size={13} color={Color.gold500} />}
+              />
+              <AuraChip
+                label={`مراجعة التكرارات (${duplicateOfflineSongs.length})`}
+                onPress={() => setViewFilter("duplicates")}
+                size="sm"
+                active={viewFilter === "duplicates"}
+                icon={<Copy size={13} color={Color.gold500} />}
+              />
+              <AuraChip
+                label={offlineOnly ? "أوفلاين فقط: يعمل" : "أوفلاين فقط: متوقف"}
+                onPress={() => setOfflineOnly(!offlineOnly)}
+                size="sm"
+                icon={<WifiOff size={13} color={offlineOnly ? Color.state_success : Color.gold500} />}
               />
               <AuraChip
                 label={isSeeding50 ? "جارٍ الإضافة…" : "أفضل 50 أغنية"}
@@ -644,7 +699,7 @@ export default function LibraryScreen() {
               <View style={{ flexShrink: 1 }}>
                 <AuraKicker color={Color.gold700}>سجل المكتبة</AuraKicker>
                 <AuraText role="titleSm" lines={1}>
-                  الذاكرة والتنزيلات
+                  الذاكرة والتحميلات
                 </AuraText>
               </View>
               <AuraBadge label="دون اتصال" tone="live" />
@@ -683,7 +738,7 @@ export default function LibraryScreen() {
               <LedgerMetric value={allAlbums.length} label="ألبوم" />
               <LedgerMetric
                 value={activeDownloads.length}
-                label="تنزيل نشط"
+                label="تحميل نشط"
                 accent={activeDownloads.length > 0}
               />
             </View>
@@ -693,20 +748,29 @@ export default function LibraryScreen() {
         {/* ── VIEW FILTER ── */}
         {!isDeep && !isSearching && (
           <View style={styles.filterWrap}>
-            <AuraSegmented
-              items={[
-                { id: "all", label: "الكل" },
-                { id: "artists", label: "فنانون" },
-                { id: "albums", label: "ألبومات" },
-                { id: "folders", label: "مجلدات" },
-                { id: "downloads", label: "تنزيلات" },
-              ]}
-              value={viewFilter}
-              onChange={(id) => setViewFilter(id as ViewFilter)}
-            />
+            {viewFilter === "recent" || viewFilter === "duplicates" ? (
+              <AuraChip
+                label={viewFilter === "recent" ? "الأغاني المضافة مؤخرًا" : "مراجعة الأغاني المتكررة"}
+                active
+                onPress={() => setViewFilter("all")}
+                size="sm"
+              />
+            ) : (
+              <AuraSegmented
+                items={[
+                  { id: "all", label: "الكل" },
+                  { id: "artists", label: "فنانون" },
+                  { id: "albums", label: "ألبومات" },
+                  { id: "folders", label: "مجلدات" },
+                  { id: "downloads", label: "المحملة" },
+                ]}
+                value={viewFilter}
+                onChange={(id) => setViewFilter(id as ViewFilter)}
+              />
+            )}
             <AuraText role="tiny" color={Color.gold700}>
               {artists.length} فنان · {allAlbums.length} ألبوم · {customFolders.length} مجلد ·{" "}
-              {downloadJobs.length} تنزيل
+              {downloadJobs.length} تحميل
             </AuraText>
           </View>
         )}
@@ -1035,12 +1099,47 @@ export default function LibraryScreen() {
               </View>
             )}
           </View>
+        ) : viewFilter === "recent" || viewFilter === "duplicates" ? (
+          <View style={styles.contentWrap}>
+            {(() => {
+              const isRecentView = viewFilter === "recent";
+              const songsToReview = isRecentView ? recentOfflineSongs : duplicateOfflineSongs;
+              if (songsToReview.length === 0) {
+                return (
+                  <EmptyState
+                    icon={isRecentView ? <Clock size={24} color={Color.gold700} /> : <Copy size={24} color={Color.gold700} />}
+                    title={isRecentView ? "لا توجد إضافات حديثة" : "لم نعثر على تكرارات"}
+                    body={isRecentView ? "الأغاني المستوردة والمحملة ستظهر هنا مرتبة بالأحدث." : "تظهر هنا الأغاني التي يتطابق عنوانها وفنانها. لن نحذف أي ملف تلقائيًا."}
+                  />
+                );
+              }
+              return (
+                <View style={styles.songsList}>
+                  {songsToReview.map((song, index) => (
+                    <SongRow
+                      key={`${viewFilter}-${song.id}`}
+                      song={song}
+                      index={index}
+                      badge={isRecentView ? <AuraBadge label="حديثة" tone="gold" /> : <AuraBadge label="راجع النسخة" tone="quiet" />}
+                      onPlay={() => playList(songsToReview, index)}
+                      onDelete={() => deleteDownloadedSong(song)}
+                      onToggleHide={() => toggleSongHidden(song.id, !song.isHidden)}
+                      onMove={() => startMove(song)}
+                      onEdit={() => startEdit(song)}
+                      onArtwork={() => openArtworkPicker({ type: "song", song })}
+                      onShare={() => shareSongViaAirDrop(song)}
+                    />
+                  ))}
+                </View>
+              );
+            })()}
+          </View>
         ) : viewFilter === "downloads" ? (
           <View style={styles.contentWrap}>
             {downloadJobs.length === 0 ? (
               <EmptyState
                 icon={<DownloadCloud size={24} color={Color.gold700} />}
-                title="لا تنزيلات بعد"
+                title="لا توجد أغاني محملة بعد"
                 body="كل أغنية تحمّلها من البحث تُسجَّل هنا وتُحفظ على الجهاز لتعمل دون اتصال."
               />
             ) : (
@@ -1502,6 +1601,36 @@ export default function LibraryScreen() {
             style={styles.input}
             textAlign="right"
           />
+
+          <AuraText role="caption" color={Color.text_muted} style={{ textAlign: "right", marginTop: Space.s1 }}>
+            اسم الألبوم:
+          </AuraText>
+          <TextInput
+            value={editAlbum}
+            onChangeText={setEditAlbum}
+            placeholder="اسم الألبوم"
+            placeholderTextColor={Color.text_muted}
+            style={styles.input}
+            textAlign="right"
+          />
+
+          <AuraText role="caption" color={Color.text_muted} style={{ textAlign: "right", marginTop: Space.s1 }}>
+            موازنة مستوى الصوت:
+          </AuraText>
+          <View style={{ flexDirection: "row-reverse", gap: Space.s2, width: "100%" }}>
+            {[0.85, 1, 1.15].map((gain) => (
+              <AuraTouch
+                key={gain}
+                onPress={() => setEditPlaybackGain(gain)}
+                feedback="selection"
+                style={{ ...styles.input, flex: 1, alignItems: "center", justifyContent: "center", minHeight: 42 }}
+              >
+                <AuraText role="caption" color={editPlaybackGain === gain ? Color.gold500 : Color.text_secondary}>
+                  {gain === 0.85 ? "أهدأ" : gain === 1 ? "طبيعي" : "أعلى"}
+                </AuraText>
+              </AuraTouch>
+            ))}
+          </View>
 
           <AuraText role="caption" color={Color.text_muted} style={{ textAlign: "right", marginTop: Space.s1 }}>
             المجلد / الفنان:

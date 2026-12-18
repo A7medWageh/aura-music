@@ -108,6 +108,11 @@ export const SongItem: React.FC<SongItemProps> = ({
             <AuraText role="caption" lines={1} style={styles.artist}>
               {song.artist || "فنان"}
             </AuraText>
+            {song.isOfficialOriginal && (
+              <AuraText role="tiny" color={Color.gold300}>
+                الأصلي
+              </AuraText>
+            )}
             {isDownloaded && (
               <AuraText role="tiny" color={Color.state_success}>
                 محفوظة

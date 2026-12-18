@@ -51,7 +51,7 @@ interface LibraryState {
   deleteArtist: (artistName: string) => Promise<void>;
   deleteAlbum: (albumName: string, artistName?: string) => Promise<void>;
   createCustomFolder: (folderName: string) => boolean;
-  updateSongMetadata: (songId: string, newTitle: string, newArtist?: string, newFolder?: string) => Promise<void>;
+  updateSongMetadata: (songId: string, newTitle: string, newArtist?: string, newFolder?: string, newAlbum?: string, playbackGain?: number) => Promise<void>;
   updateSongArtwork: (songId: string, remoteUrl: string) => Promise<void>;
 }
 
@@ -180,8 +180,8 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     return ok;
   },
 
-  updateSongMetadata: async (songId: string, newTitle: string, newArtist?: string, newFolder?: string) => {
-    await dbUpdateSongMetadata(songId, newTitle, newArtist, newFolder);
+  updateSongMetadata: async (songId: string, newTitle: string, newArtist?: string, newFolder?: string, newAlbum?: string, playbackGain?: number) => {
+    await dbUpdateSongMetadata(songId, newTitle, newArtist, newFolder, newAlbum, playbackGain);
     await get().loadLibrary();
   },
 

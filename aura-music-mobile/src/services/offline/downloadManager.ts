@@ -161,7 +161,7 @@ class DownloadManagerService {
           totalBytes: 0,
           progress: 0,
           status: "failed",
-          error: err?.message || "فشل التنزيل",
+          error: err?.message || "فشل التحميل",
         });
         return false;
       }
