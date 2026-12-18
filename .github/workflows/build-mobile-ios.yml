@@ -12,8 +12,7 @@ on:
 jobs:
   build:
     name: Build unsigned IPA
-    # macos-26 is not available as a hosted-runner label yet; use a public stable macOS image.
-    runs-on: macos-15
+    runs-on: macos-26
     defaults:
       run:
         working-directory: aura-music-mobile
@@ -29,11 +28,12 @@ jobs:
           cache: "npm"
           cache-dependency-path: aura-music-mobile/package-lock.json
 
-      - name: Select Xcode 26.4
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: "26.4"
-
+      - name: Report and select runner Xcode
+        run: |
+          xcodebuild -version
+          SWIFT_BIN=$(xcrun -find swift)
+          echo "Swift compiler: $SWIFT_BIN"
+          swift --version
       - name: Install Dependencies
         run: npm ci
 
@@ -81,7 +81,7 @@ jobs:
 
       - name: Upload Xcode diagnostic log
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v4
         with:
           name: AuraMusic-Xcode-Diagnostic
           path: aura-music-mobile/ios/xcodebuild.log
@@ -99,7 +99,7 @@ jobs:
           ls -lh AuraMusic.ipa
 
       - name: Upload IPA
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v4
         with:
           name: AuraMusic-Mobile-iOS
           path: aura-music-mobile/ios/AuraMusic.ipa
