@@ -3,10 +3,10 @@ name: Build Aura Mobile iOS (unsigned IPA)
 # Unsigned on purpose: Sideloadly signs the IPA with a free Apple ID at install time.
 on:
   push:
-    branches: [ mobile-ios, main ]
+    branches: [mobile-ios, main]
     paths:
-      - 'aura-music-mobile/**'
-      - '.github/workflows/build-mobile-ios.yml'
+      - "aura-music-mobile/**"
+      - ".github/workflows/build-mobile-ios.yml"
   workflow_dispatch:
 
 jobs:
@@ -26,8 +26,13 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: 'npm'
+          cache: "npm"
           cache-dependency-path: aura-music-mobile/package-lock.json
+
+      - name: Select Xcode 26.4
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.4"
 
       - name: Install Dependencies
         run: npm ci
@@ -76,7 +81,7 @@ jobs:
 
       - name: Upload Xcode diagnostic log
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: AuraMusic-Xcode-Diagnostic
           path: aura-music-mobile/ios/xcodebuild.log
@@ -94,7 +99,7 @@ jobs:
           ls -lh AuraMusic.ipa
 
       - name: Upload IPA
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: AuraMusic-Mobile-iOS
           path: aura-music-mobile/ios/AuraMusic.ipa
