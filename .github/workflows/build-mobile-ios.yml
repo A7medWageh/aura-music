@@ -12,8 +12,8 @@ on:
 jobs:
   build:
     name: Build unsigned IPA
-    # Expo SDK 58 requires Xcode 26.4+
-    runs-on: macos-26
+    # macos-26 is not available as a hosted-runner label yet; use a public stable macOS image.
+    runs-on: macos-15
     defaults:
       run:
         working-directory: aura-music-mobile
