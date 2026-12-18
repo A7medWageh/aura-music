@@ -109,9 +109,11 @@ export const SongItem: React.FC<SongItemProps> = ({
               {song.artist || "فنان"}
             </AuraText>
             {song.isOfficialOriginal && (
-              <AuraText role="tiny" color={Color.gold300}>
-                الأصلي
-              </AuraText>
+              <View style={styles.officialBadge}>
+                <AuraText role="tiny" color={Color.gold100}>
+                  فيديو كليب رسمي
+                </AuraText>
+              </View>
             )}
             {isDownloaded && (
               <AuraText role="tiny" color={Color.state_success}>
@@ -193,6 +195,14 @@ const styles = StyleSheet.create({
   main: { flex: 1, flexDirection: "row", alignItems: "center", gap: Space.s3, minWidth: 0 },
   info: { flex: 1, minWidth: 0 },
   metaRow: { flexDirection: "row", alignItems: "center", gap: Space.s2, marginTop: 1 },
+  officialBadge: {
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    borderColor: Color.veil_goldHairline,
+    backgroundColor: Color.veil_goldTint,
+    paddingHorizontal: Space.s2,
+    paddingVertical: 2,
+  },
   artist: { flexShrink: 1 },
   duration: { marginStart: Space.s2 },
   currentOverlay: {

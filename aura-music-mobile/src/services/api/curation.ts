@@ -390,6 +390,11 @@ export function rankSearchSongs(songs: Song[], rawQuery: string): Song[] {
   // Never fall back to the unfiltered list — that is how unrelated clips leak in.
   return scored
     .filter((item) => item.score > 0)
-    .sort((a, b) => Number(b.isOfficialOriginal) - Number(a.isOfficialOriginal) || b.score - a.score)
+    .sort((a, b) => {
+      if (a.isOfficialOriginal !== b.isOfficialOriginal) {
+        return Number(b.isOfficialOriginal) - Number(a.isOfficialOriginal);
+      }
+      return b.score - a.score;
+    })
     .map((item) => item.song);
 }
