@@ -527,7 +527,7 @@ export default function LibraryScreen() {
 
   const startMove = (song: Song) => {
     setMovingSongs([song]);
-    setTargetFolder(song.folderName || song.artist || "غير معروف");
+    setTargetFolder("");
   };
 
   const startBulkMove = () => {

@@ -1,5 +1,5 @@
 import React from "react";
-import { View, StyleSheet, ActivityIndicator } from "react-native";
+import { View, StyleSheet, ActivityIndicator, ActionSheetIOS, Alert, Platform } from "react-native";
 import { Song } from "@/types/music";
 import { Color, Radius, Space } from "@/theme";
 import { usePlayerStore } from "@/store/usePlayerStore";
@@ -34,7 +34,7 @@ export const SongItem: React.FC<SongItemProps> = ({
 }) => {
   const currentSong = usePlayerStore((s) => s.currentSong);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
-  const playSong = usePlayerStore((s) => s.playSong);
+  const playSongFromSource = usePlayerStore((s) => s.playSongFromSource);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
 
   const isFav = useLibraryStore((s) => s.isFavorite(song.id));
@@ -49,9 +49,45 @@ export const SongItem: React.FC<SongItemProps> = ({
   const isDownloaded = !!song.isDownloaded || progressInfo?.status === "completed";
   const duration = formatDuration(song.duration);
 
+  const runSourceAction = (action: "offline" | "albumaty" | "bot" | "download") => {
+    if (action === "download") {
+      void downloadSong(song);
+      return;
+    }
+    void playSongFromSource(song, action, queue, index);
+  };
+
+  const showSourceChooser = () => {
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title: song.title,
+          message: "اختر المصدر أو التحميل",
+          options: ["تشغيل أوفلاين", "تشغيل من Albumaty", "تشغيل من البوت", "تحميل", "إلغاء"],
+          cancelButtonIndex: 4,
+        },
+        (selectedIndex) => {
+          if (selectedIndex === 0) runSourceAction("offline");
+          if (selectedIndex === 1) runSourceAction("albumaty");
+          if (selectedIndex === 2) runSourceAction("bot");
+          if (selectedIndex === 3) runSourceAction("download");
+        }
+      );
+      return;
+    }
+
+    Alert.alert("اختر مصدر الأغنية", "", [
+      { text: "تشغيل أوفلاين", onPress: () => runSourceAction("offline") },
+      { text: "تشغيل من Albumaty", onPress: () => runSourceAction("albumaty") },
+      { text: "تشغيل من البوت", onPress: () => runSourceAction("bot") },
+      { text: "تحميل", onPress: () => runSourceAction("download") },
+      { text: "إلغاء", style: "cancel" },
+    ]);
+  };
+
   const handlePress = () => {
     if (isCurrent) togglePlay();
-    else playSong(song, queue, index);
+    else showSourceChooser();
   };
 
   return (

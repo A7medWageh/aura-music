@@ -35,7 +35,7 @@ export function InteractiveScrubber({
 
   useEffect(() => {
     if (pendingSeek !== null) {
-      if (Math.abs(position - pendingSeek) <= 1.0) {
+      if (Math.abs(position - pendingSeek) <= 0.15) {
         setPendingSeek(null);
         if (pendingSeekTimeoutRef.current) clearTimeout(pendingSeekTimeoutRef.current);
       }

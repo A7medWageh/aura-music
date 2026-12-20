@@ -428,7 +428,7 @@ export const MusicApi = {
    * Always routed through /api/ytdownload?proxy=true with full HTTP 206 Range support,
    * proper inline disposition, iOS probe handling, and CDN edge caching.
    */
-  getStreamUrl(song: Song): string {
+  getStreamUrl(song: Song, sourceMode: "auto" | "albumaty" | "bot" = "auto"): string {
     const videoId =
       song.youtubeVideoId && /^[a-zA-Z0-9_-]{11}$/.test(song.youtubeVideoId)
         ? song.youtubeVideoId
@@ -441,6 +441,7 @@ export const MusicApi = {
     if (videoId) params.set("videoId", videoId);
     if (song.title) params.set("title", song.title);
     if (song.artist) params.set("artist", song.artist);
+    if (sourceMode !== "auto") params.set("source", sourceMode);
     return `${BASE_API_URL}/api/ytdownload?${params.toString()}`;
   },
 
@@ -449,8 +450,9 @@ export const MusicApi = {
    * Matches original website architecture: streams directly through /api/ytdownload?proxy=true
    * which delivers sub-50ms Telegram cache hits, valid Range headers, and no cross-origin/Referer breaks.
    */
-  async resolveAudioStreamUrl(song: Song): Promise<string> {
+  async resolveAudioStreamUrl(song: Song, sourceMode: "auto" | "albumaty" | "bot" = "auto"): Promise<string> {
     if (
+      sourceMode === "auto" &&
       song.audioUrl &&
       (song.audioUrl.startsWith("http://") || song.audioUrl.startsWith("https://")) &&
       !song.audioUrl.includes("albumaty.com")
@@ -458,7 +460,7 @@ export const MusicApi = {
       return song.audioUrl;
     }
 
-    return this.getStreamUrl(song);
+    return this.getStreamUrl(song, sourceMode);
   },
 
   /**

@@ -16,6 +16,8 @@ import {
 } from "@/services/audio/soundPresets";
 import { getOfflineAudioBlob } from "@/database/webOfflineStorage";
 
+export type PlaybackSourceMode = "auto" | "offline" | "albumaty" | "bot";
+
 export type PlaybackStatusListener = (status: {
   isPlaying: boolean;
   positionMillis: number;
@@ -65,6 +67,8 @@ class AudioService {
 
   // Guards the seek-failure fallback from re-entering playSong -> seekTo.
   private seekingRecovery = false;
+  private seekRequestId = 0;
+  private seekQueue: Promise<void> = Promise.resolve();
 
   public subscribe(listener: PlaybackStatusListener): () => void {
     this.listeners.add(listener);
@@ -324,7 +328,7 @@ class AudioService {
    * The hard limiter after it keeps boosted output from clipping.
    */
   public async setBoost(boost: number): Promise<void> {
-    this.boost = Math.max(1, Math.min(3.0, boost));
+    this.boost = Math.max(1, Math.min(3.5, boost));
     auraSoundEngine.setBoost(this.boost);
     if (Platform.OS !== "web") return;
     if (!this.webGraph && this.soundPreset === "off" && this.boost === 1) return;
@@ -348,9 +352,11 @@ class AudioService {
   /**
    * Determine playback source: prioritizes local downloaded file, falls back to stream URL
    */
-  private async resolveAudioUri(song: Song): Promise<{ uri: string; isOffline: boolean }> {
+  private async resolveAudioUri(song: Song, sourceMode: PlaybackSourceMode): Promise<{ uri: string; isOffline: boolean }> {
+    const allowLocal = sourceMode === "auto" || sourceMode === "offline";
+
     // 0. On Web: Check IndexedDB offline blob store
-    if (Platform.OS === "web") {
+    if (allowLocal && Platform.OS === "web") {
       try {
         let blob = await getOfflineAudioBlob(song.id);
         if (!blob && song.localFilePath && song.localFilePath.startsWith("indexeddb://")) {
@@ -368,7 +374,7 @@ class AudioService {
     }
 
     // 1. Check if song has a local downloaded file that exists on disk (Native)
-    if (song.localFilePath && Platform.OS !== "web") {
+    if (allowLocal && song.localFilePath && Platform.OS !== "web") {
       const isValid = await FileManager.verifyAudioFile(song.localFilePath);
       if (isValid) {
         console.log(`[AudioService] Playing offline from local file: ${song.localFilePath}`);
@@ -377,7 +383,7 @@ class AudioService {
     }
 
     // 2. Check if default file exists in audio storage directory
-    if (Platform.OS !== "web") {
+    if (allowLocal && Platform.OS !== "web") {
       const fallbackPath = FileManager.getAudioPath(song.id);
       const isValid = await FileManager.verifyAudioFile(fallbackPath);
       if (isValid) {
@@ -386,12 +392,12 @@ class AudioService {
       }
     }
 
-    if (this.offlineOnly) {
+    if (sourceMode === "offline" || this.offlineOnly) {
       throw new Error("الأغنية غير محفوظة على الجهاز. أوقف وضع أوفلاين فقط أو حمّلها أولاً.");
     }
 
     // 3. Fallback to online streaming URL with instant direct 320kbps resolution
-    const streamUrl = await MusicApi.resolveAudioStreamUrl(song);
+    const streamUrl = await MusicApi.resolveAudioStreamUrl(song, sourceMode === "auto" ? "auto" : sourceMode);
     console.log(`[AudioService] Streaming online: ${song.title} -> ${streamUrl}`);
     return { uri: streamUrl, isOffline: false };
   }
@@ -399,7 +405,7 @@ class AudioService {
   /**
    * Load and play a song
    */
-  public async playSong(song: Song, initialPositionMillis = 0): Promise<boolean> {
+  public async playSong(song: Song, initialPositionMillis = 0, sourceMode: PlaybackSourceMode = "auto"): Promise<boolean> {
     try {
       await this.initAudioSession();
       await this.stop();
@@ -413,7 +419,7 @@ class AudioService {
         didJustFinish: false,
       });
 
-      const { uri } = await this.resolveAudioUri(song);
+      const { uri } = await this.resolveAudioUri(song, sourceMode);
       this.setPlaybackGain(song.playbackGain ?? 1);
 
       // Web platform: Use HTML5 Audio directly for 100% browser compatibility
@@ -628,7 +634,7 @@ class AudioService {
     this.isCrossfading = true;
 
     try {
-      const { uri: nextUri } = await this.resolveAudioUri(nextSong);
+      const { uri: nextUri } = await this.resolveAudioUri(nextSong, "auto");
 
       if (Platform.OS === "web" && typeof window !== "undefined") {
         const oldAudio = this.webAudio;
@@ -869,7 +875,18 @@ class AudioService {
 
   // Returns the position (in seconds) the player actually landed on, so the
   // store/UI can stop guessing and stop snapping back to the pre-seek time.
-  public async seekTo(positionMillis: number): Promise<number> {
+  public seekTo(positionMillis: number): Promise<number> {
+    const requestId = ++this.seekRequestId;
+    const run = async (): Promise<number> => {
+      if (requestId !== this.seekRequestId) return positionMillis / 1000;
+      return this.performSeekTo(positionMillis);
+    };
+    const result = this.seekQueue.then(run, run);
+    this.seekQueue = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
+  private async performSeekTo(positionMillis: number): Promise<number> {
     if (isNaN(positionMillis) || !isFinite(positionMillis) || positionMillis < 0) {
       return this.lastKnownPosition / 1000;
     }

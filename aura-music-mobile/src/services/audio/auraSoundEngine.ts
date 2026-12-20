@@ -142,7 +142,7 @@ class AuraSoundEngineService {
    * Set Super Boost (1.0 = 100%, 2.0 = 200%)
    */
   public setBoost(boost: number): void {
-    this.config.soundBoost = Math.max(1.0, Math.min(3.0, boost));
+    this.config.soundBoost = Math.max(1.0, Math.min(3.5, boost));
     this.syncToActiveOutputs();
     this.persistConfig();
   }

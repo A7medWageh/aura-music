@@ -342,11 +342,24 @@ export async function resolveUniversalAudio(params: {
   artist?: string;
   forDownload?: boolean;
   skipBot?: boolean;
+  source?: "albumaty" | "bot";
 }): Promise<UniversalAudioResult> {
   let { videoId, title = "", artist = "" } = params;
 
   title = cleanTitle(title);
   artist = cleanArtist(artist);
+
+  if (params.source === "albumaty") {
+    const albumaty = await tryAlbumaty(title, artist || undefined, videoId, 10000);
+    if (albumaty) return albumaty;
+    throw new Error("Albumaty source unavailable for this track");
+  }
+
+  if (params.source === "bot") {
+    const bot = await tryMoonBot(title, artist || undefined, videoId, 25000, Boolean(params.forDownload));
+    if (bot) return bot;
+    throw new Error("Telegram bot source unavailable for this track");
+  }
 
   const isGeneric =
     !artist ||

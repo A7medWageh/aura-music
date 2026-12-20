@@ -9,7 +9,7 @@
  *  │    1. Send "يوتيوب" → bot posts menu in channel │
  *  │    2. Press "بحث اليوتوب صوت" via MTProto user │
  *  │       session (mtprotoPress) — no human needed  │
- *  │    3. Send "تنزيل {title} {artist}" message    │
+ *  │    3. Send "تحميل {title} {artist}" message    │
  *  │    4. Poll Neon DB (moonbot_pending table)       │
  *  │       ↑ populated by /api/telegram/webhook      │
  *  │       ↑ which receives @L_10_BOT audio posts    │
@@ -283,7 +283,7 @@ async function ensureWebhookRegistered(): Promise<void> {
  *   2. Send "يوتيوب" — bot posts its download menu in the channel
  *   3. Wait (≤20s) for a human to press "بحث اليوتوب صوت" (webhook
  *      marks the window in moonbot_mode when the menu is edited)
- *   4. Send "تنزيل {title} {artist}" — answered only inside that window
+ *   4. Send "تحميل {title} {artist}" — answered only inside that window
  *   5. Poll Neon DB until webhook delivers the audio (max 90s)
  *   6. Save to main cache → return stream URL
  */
@@ -451,9 +451,9 @@ export async function resolveViaMoonBot(params: {
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // TIER 1: Primary Bot (@wecibot) — Command: "نزل {title} {artist}"
+    // TIER 1: Primary Bot (@wecibot) — Command: "تحميل {title} {artist}"
     // ══════════════════════════════════════════════════════════════════
-    const weciCommand = `نزل ${primaryQuery}`;
+    const weciCommand = `تحميل ${primaryQuery}`;
     console.log(`[BotResolver] 🤖 [Tier 1 @wecibot] Sending: "${weciCommand}" for "${cleanTitle}" by "${cleanArtist}"...`);
     const weciMsgId = await sendMsg(weciCommand);
     if (weciMsgId) {
@@ -472,9 +472,9 @@ export async function resolveViaMoonBot(params: {
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // TIER 2: Secondary / Fallback Bot (@L_10_BOT) — Command: "تنزيل {title} {artist}"
+    // TIER 2: Secondary / Fallback Bot (@L_10_BOT) — Command: "تحميل {title} {artist}"
     // ══════════════════════════════════════════════════════════════════
-    const oldBotCommand = `تنزيل ${primaryQuery}`;
+    const oldBotCommand = `تحميل ${primaryQuery}`;
     console.log(`[BotResolver] 🤖 [Tier 2 @L_10_BOT] Sending fallback: "${oldBotCommand}" for "${cleanTitle}"...`);
     const oldBotMsgId = await sendMsg(oldBotCommand);
     if (oldBotMsgId) {

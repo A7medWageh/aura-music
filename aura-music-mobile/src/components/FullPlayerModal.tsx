@@ -84,7 +84,7 @@ const TABS: SegmentItem[] = [
 ];
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
-const BOOSTS = [1.0, 1.5, 2.0, 2.5, 3.0];
+const BOOSTS = [1.0, 1.5, 2.0, 2.5, 3.0, 3.5];
 
 const SLEEP_OPTIONS = [
   { val: null, label: "إيقاف" },
@@ -145,6 +145,7 @@ export const FullPlayerModal: React.FC = () => {
   const clearQueue = usePlayerStore((s) => s.clearQueue);
   const removeFromQueue = usePlayerStore((s) => s.removeFromQueue);
   const playSong = usePlayerStore((s) => s.playSong);
+  const playSongFromSource = usePlayerStore((s) => s.playSongFromSource);
   const setPlaybackRate = usePlayerStore((s) => s.setPlaybackRate);
   const setSoundPreset = usePlayerStore((s) => s.setSoundPreset);
   const setSoundBoost = usePlayerStore((s) => s.setSoundBoost);
@@ -259,7 +260,7 @@ export const FullPlayerModal: React.FC = () => {
   const handleDownloadWithFeedback = () => {
     if (!song) return;
 
-    const runAction = (action: "offline" | "stream" | "download") => {
+    const runAction = (action: "offline" | "albumaty" | "bot" | "download") => {
       if (action === "download") {
         if (isDownloaded) {
           setDownloadToast("الأغنية محفوظة بالفعل بالأوفلاين");
@@ -276,7 +277,7 @@ export const FullPlayerModal: React.FC = () => {
         return;
       }
 
-      playSong(song);
+      void playSongFromSource(song, action);
     };
 
     if (Platform.OS === "ios") {
@@ -284,13 +285,14 @@ export const FullPlayerModal: React.FC = () => {
         {
           title: song.title,
           message: "اختر طريقة التشغيل أو التحميل",
-          options: ["تشغيل أوفلاين", "تشغيل من مصدر آخر", "تحميل", "إلغاء"],
-          cancelButtonIndex: 3,
+          options: ["تشغيل أوفلاين", "تشغيل من Albumaty", "تشغيل من البوت", "تحميل", "إلغاء"],
+          cancelButtonIndex: 4,
         },
         (index) => {
           if (index === 0) runAction("offline");
-          if (index === 1) runAction("stream");
-          if (index === 2) runAction("download");
+          if (index === 1) runAction("albumaty");
+          if (index === 2) runAction("bot");
+          if (index === 3) runAction("download");
         }
       );
       return;
@@ -298,7 +300,8 @@ export const FullPlayerModal: React.FC = () => {
 
     Alert.alert("خيارات الأغنية", "اختر طريقة التشغيل أو التحميل", [
       { text: "تشغيل أوفلاين", onPress: () => runAction("offline") },
-      { text: "تشغيل من مصدر آخر", onPress: () => runAction("stream") },
+      { text: "تشغيل من Albumaty", onPress: () => runAction("albumaty") },
+      { text: "تشغيل من البوت", onPress: () => runAction("bot") },
       { text: "تحميل", onPress: () => runAction("download") },
       { text: "إلغاء", style: "cancel" },
     ]);
@@ -1020,9 +1023,9 @@ export const FullPlayerModal: React.FC = () => {
                 {/* Continuous Slider Component */}
                 <View style={{ paddingVertical: Space.s2 }}>
                   <VolumeSlider
-                    value={Math.max(0, Math.min(1, (soundBoost - 1.0) / 2.0))}
+                    value={Math.max(0, Math.min(1, (soundBoost - 1.0) / 2.5))}
                     onChange={(val) => {
-                      const newBoost = 1.0 + Math.max(0, Math.min(1, val)) * 2.0;
+                      const newBoost = 1.0 + Math.max(0, Math.min(1, val)) * 2.5;
                       setSoundBoost(Math.round(newBoost * 20) / 20); // 5% step precision
                     }}
                     accent={soundBoost > 2.0 ? "#FF5533" : Color.gold500}
@@ -1043,7 +1046,7 @@ export const FullPlayerModal: React.FC = () => {
                   </AuraText>
                   <AuraTouch
                     feedback="selection"
-                    onPress={() => setSoundBoost(Math.min(3.0, soundBoost + 0.1))}
+                    onPress={() => setSoundBoost(Math.min(3.5, soundBoost + 0.1))}
                     style={styles.loudnessStepBtn}
                   >
                     <AuraText role="tiny" color={Color.gold300}>+ 10%</AuraText>

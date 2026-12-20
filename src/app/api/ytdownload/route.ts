@@ -224,6 +224,39 @@ async function getTelegramCacheRow(videoId: string, title?: string, artist?: str
   return getCachedTelegramTrack({ videoId, title, artist });
 }
 
+function normalizeTrackIdentity(value?: string): string {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/[أإآ]/g, "ا")
+    .replace(/[ة]/g, "ه")
+    .replace(/[ى]/g, "ي")
+    .replace(/[^a-z0-9\u0621-\u064a]+/g, "")
+    .trim();
+}
+
+function isTrackIdentityMatch(
+  row: { videoId?: string; title?: string; artist?: string } | null | undefined,
+  requestedTitle?: string,
+  requestedArtist?: string,
+  requestedVideoId?: string
+): boolean {
+  if (!row) return false;
+  if (requestedVideoId && row.videoId && row.videoId !== requestedVideoId) return false;
+
+  const expectedTitle = normalizeTrackIdentity(requestedTitle);
+  const rowTitle = normalizeTrackIdentity(row.title);
+  if (expectedTitle && rowTitle && rowTitle !== expectedTitle && !rowTitle.includes(expectedTitle) && !expectedTitle.includes(rowTitle)) {
+    return false;
+  }
+
+  const expectedArtist = normalizeTrackIdentity(requestedArtist);
+  const rowArtist = normalizeTrackIdentity(row.artist);
+  if (expectedArtist && rowArtist && rowArtist !== expectedArtist && !rowArtist.includes(expectedArtist) && !expectedArtist.includes(rowArtist)) {
+    return false;
+  }
+  return true;
+}
+
 async function streamTelegramCacheRow(
   cached: { tgFileId: string; title?: string; artist?: string; mimeType?: string; durationSec?: number; fileSize?: number },
   req: NextRequest,
@@ -486,6 +519,9 @@ export async function GET(req: NextRequest) {
   let artist = searchParams.get("artist") || undefined;
   const useProxy = searchParams.get("proxy") === "true";
   const resolveOnly = searchParams.get("resolveOnly") === "true";
+  const sourceMode = searchParams.get("source") === "albumaty" || searchParams.get("source") === "bot"
+    ? searchParams.get("source") as "albumaty" | "bot"
+    : undefined;
   const isDownload = searchParams.get("download") === "true";
   const prefetch = searchParams.get("prefetch") === "true";
   const forceYtDlp = searchParams.get("forceYtDlp") === "true";
@@ -638,7 +674,8 @@ export async function GET(req: NextRequest) {
       new Promise<null>((r) => setTimeout(() => r(null), 1500)),
     ]).catch(() => null);
 
-    if (cachedRow?.tgFileId) {
+    const cachedRowMatches = isTrackIdentityMatch(cachedRow, title, artist, activeVid);
+    if (sourceMode !== "albumaty" && cachedRow?.tgFileId && cachedRowMatches) {
       if (resolveOnly) {
         const streamUrl = `/api/telegram/stream?fileId=${encodeURIComponent(cachedRow.tgFileId)}&title=${encodeURIComponent(cachedRow.title || title || "")}`;
         console.log(`[ytdownload] ⚡ Instant Telegram cache hit for "${cachedRow.title || title}"`);
@@ -668,7 +705,7 @@ export async function GET(req: NextRequest) {
 
     // ⚡ Fast-path 1.5 (Telegram Bot Rocket Fetch):
     // Use the channel bot (@wecibot / @L_10_BOT) to download & deliver audio directly to Telegram CDN!
-    if (title && !prefetch) {
+    if (sourceMode !== "albumaty" && title && !prefetch) {
       try {
         console.log(`[ytdownload] 🚀 Triggering Telegram Bot rocket fetch for "${title}" (${artist || ""})...`);
         const { resolveViaMoonBot } = await import("@/services/telegram/moonBotResolver");
@@ -685,7 +722,7 @@ export async function GET(req: NextRequest) {
         let activeBotHit = botHit;
         if (!activeBotHit?.fileId) {
           const freshCached = await getTelegramCacheRow(activeVid, title, artist).catch(() => null);
-          if (freshCached?.tgFileId) {
+          if (freshCached?.tgFileId && isTrackIdentityMatch(freshCached, title, artist, activeVid)) {
             activeBotHit = {
               fileId: freshCached.tgFileId,
               streamUrl: `/api/telegram/stream?fileId=${encodeURIComponent(freshCached.tgFileId)}&title=${encodeURIComponent(freshCached.title || title)}`,
@@ -698,7 +735,7 @@ export async function GET(req: NextRequest) {
           }
         }
 
-        if (activeBotHit?.fileId) {
+        if (activeBotHit?.fileId && isTrackIdentityMatch(activeBotHit, title, artist, activeVid)) {
           console.log(`[ytdownload] ⚡ Telegram Bot rocket HIT for "${title}"! Streaming from Telegram CDN...`);
           if (resolveOnly) {
             return NextResponse.json(
@@ -869,6 +906,7 @@ export async function GET(req: NextRequest) {
       artist,
       forDownload: isDownload,
       skipBot: prefetch,
+      source: sourceMode,
     });
 
     let resolved: UniversalAudioResult;

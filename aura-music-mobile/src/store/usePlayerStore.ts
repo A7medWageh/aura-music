@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Song, RepeatMode } from "@/types/music";
-import { audioService } from "@/services/audio/audioService";
+import { audioService, type PlaybackSourceMode } from "@/services/audio/audioService";
 import {
   isSoundPreset,
   type SoundPreset,
@@ -47,6 +47,7 @@ interface PlayerState {
   // Actions
   initPlayer: () => Promise<void>;
   playSong: (song: Song, queue?: Song[], index?: number) => Promise<void>;
+  playSongFromSource: (song: Song, sourceMode: PlaybackSourceMode, queue?: Song[], index?: number) => Promise<void>;
   togglePlay: () => Promise<void>;
   pause: () => Promise<void>;
   resume: () => Promise<void>;
@@ -88,10 +89,11 @@ let isCrossfading = false;
 // pre-seek position, which would yank the scrubber back. Hold the requested target in the UI.
 let seekHoldTargetSec = -1;
 let seekHoldUntil = 0;
+let seekRequestId = 0;
 // Progressive streams can take several seconds before the native player reports
 // the post-seek time; hold the target until it lands instead of snapping back.
 const SEEK_HOLD_MS = 12000;
-const SEEK_TOLERANCE_SEC = 1.5;
+const SEEK_TOLERANCE_SEC = 0.25;
 
 export const usePlayerStore = create<PlayerState>((set, get) => ({
   currentSong: null,
@@ -294,6 +296,33 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     }
   },
 
+  playSongFromSource: async (song: Song, sourceMode: PlaybackSourceMode, newQueue?: Song[], index?: number) => {
+    seekHoldTargetSec = -1;
+    seekHoldUntil = 0;
+    let queue = newQueue ? [...newQueue] : get().queue;
+    let queueIndex = typeof index === "number" ? index : queue.findIndex((s) => s.id === song.id);
+
+    if (queueIndex === -1) {
+      queue = [song, ...queue];
+      queueIndex = 0;
+    }
+
+    set({
+      currentSong: song,
+      queue,
+      queueIndex,
+      isBuffering: true,
+      error: null,
+      position: 0,
+      duration: song.duration || 0,
+    });
+
+    const success = await audioService.playSong(song, 0, sourceMode);
+    if (success) {
+      savePlaybackSession(song.id, 0, song.duration || 0, get().repeatMode, get().shuffle, queue);
+    }
+  },
+
   togglePlay: async () => {
     const { isPlaying, currentSong, playSong } = get();
     if (!currentSong) return;
@@ -319,12 +348,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   seekTo: async (seconds: number) => {
     if (isNaN(seconds) || !isFinite(seconds) || seconds < 0) return;
+    const requestId = ++seekRequestId;
     const { duration } = get();
     const target = duration > 1 ? Math.min(seconds, duration) : seconds;
     seekHoldTargetSec = target;
     seekHoldUntil = Date.now() + SEEK_HOLD_MS;
     set({ position: target });
     const landed = await audioService.seekTo(target * 1000);
+    if (requestId !== seekRequestId) return;
     if (isFinite(landed) && landed >= 0) {
       // Keep the hold anchored to the confirmed position so the status stream
       // cannot briefly pull the bar back to the pre-seek time.
@@ -462,7 +493,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   setSoundBoost: async (boost: number) => {
-    const clamped = Math.max(1, Math.min(3.0, boost));
+    const clamped = Math.max(1, Math.min(3.5, boost));
     set({ soundBoost: clamped });
     auraSoundEngine.setBoost(clamped);
     AsyncStorage.setItem(SOUND_BOOST_KEY, String(clamped)).catch(() => {});
